@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Content-to-Cash Velocity Auditor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 min-h-screen p-6">
+
+    <div class="max-w-6xl mx-auto bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden">
+        
+        <!-- Header -->
+        <div class="bg-gradient-to-r from-teal-600 via-emerald-600 to-green-700 p-6 text-white">
+            <h1 class="text-2xl font-extrabold tracking-tight">Content-to-Cash Velocity Auditor</h1>
+            <p class="text-emerald-100 text-sm mt-1">Don't just chase views. Calculate exactly how many sales your content needs to earn back your time.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-zinc-200 dark:divide-zinc-800">
+            
+            <!-- Inputs -->
+            <div class="p-6 lg:col-span-5 flex flex-col gap-6 bg-zinc-50/50 dark:bg-zinc-900/40">
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Hours Spent Creating ($)</label>
+                        <input type="range" id="slider-hours" min="1" max="40" value="5" class="w-full mt-3 accent-teal-600">
+                        <div class="flex justify-between text-xs text-zinc-500 mt-1">
+                            <span>1 hr</span>
+                            <span id="val-hours" class="font-bold text-teal-600">5 hrs</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Hourly Value of Your Time ($)</label>
+                        <input type="number" id="input-rate" value="150" class="w-full mt-2 bg-white dark:bg-zinc-800 border border-zinc-700 rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-zinc-400 uppercase tracking-wider">Profit per Unit Sale ($)</label>
+                        <input type="number" id="input-profit" value="47" class="w-full mt-2 bg-white dark:bg-zinc-800 border border-zinc-700 rounded-lg p-3 font-bold outline-none focus:ring-2 focus:ring-teal-500">
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-6 lg:col-span-7 bg-white dark:bg-zinc-900 flex flex-col gap-6">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="p-4 bg-zinc-100 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                        <span class="text-[10px] font-bold text-zinc-500 uppercase">Cost to Produce</span>
+                        <div id="stat-cost" class="text-3xl font-extrabold text-teal-600 mt-1">$0</div>
+                    </div>
+                    <div class="p-4 bg-zinc-100 dark:bg-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-700">
+                        <span class="text-[10px] font-bold text-zinc-500 uppercase">Sales Needed to Break Even</span>
+                        <div id="stat-sales" class="text-3xl font-extrabold text-indigo-600 mt-1">0</div>
+                    </div>
+                </div>
+                <div class="h-48 w-full"><canvas id="velocity-chart"></canvas></div>
+                <div id="audit-feedback" class="p-4 rounded-xl border border-zinc-200 bg-zinc-50 text-xs text-zinc-600 dark:bg-zinc-800 dark:border-zinc-700 dark:text-zinc-300 italic"></div>
+                <button id="btn-copy" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl py-3 shadow-lg transition-all">Copy Velocity Report</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const sliderHours = document.getElementById("slider-hours");
+        const inputRate = document.getElementById("input-rate");
+        const inputProfit = document.getElementById("input-profit");
+        const statCost = document.getElementById("stat-cost");
+        const statSales = document.getElementById("stat-sales");
+        const feedback = document.getElementById("audit-feedback");
+        let chart = null;
+
+        const calculate = () => {
+            const hours = parseFloat(sliderHours.value) || 0;
+            const rate = parseFloat(inputRate.value) || 0;
+            const profitPerUnit = parseFloat(inputProfit.value) || 1; // Prevent div by zero
+            
+            document.getElementById("val-hours").textContent = `${hours} hrs`;
+
+            const costToProduce = hours * rate;
+            const breakEvenSales = Math.ceil(costToProduce / profitPerUnit);
+
+            statCost.textContent = `$${costToProduce.toLocaleString()}`;
+            statSales.textContent = breakEvenSales.toLocaleString();
+
+            feedback.innerHTML = breakEvenSales > 20 
+                ? `<strong>High Production Debt:</strong> You need <strong>${breakEvenSales} sales</strong> just to cover the cost of creating this single asset. This content piece has a high production debt. Either increase the price point of the offer it supports, or significantly reduce the time spent in production.`
+                : `<strong>Production Efficiency:</strong> At a break-even threshold of only <strong>${breakEvenSales} sales</strong>, this content piece is highly efficient. It represents a low-risk, high-velocity asset for your portfolio.`;
+
+            renderChart(costToProduce, breakEvenSales * profitPerUnit);
+        };
+
+        const renderChart = (cost, revenue) => {
+            const ctx = document.getElementById("velocity-chart").getContext("2d");
+            if (chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Cost to Produce', 'Revenue to Break Even'],
+                    datasets: [{ data: [cost, revenue], backgroundColor: ['#0f766e', '#4f46e5'] }]
+                },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+        };
+
+        [sliderHours, inputRate, inputProfit].forEach(el => el.addEventListener("input", calculate));
+        document.getElementById("btn-copy").addEventListener("click", () => {
+            navigator.clipboard.writeText(`Content Velocity Audit:\nProduction Cost: ${statCost.textContent}\nSales Needed: ${statSales.textContent}\n\n${feedback.innerText}`);
+            alert("Velocity report copied!");
+        });
+        calculate();
+    </script>
+</body>
+</html>
